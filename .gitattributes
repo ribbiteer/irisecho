@@ -11,3 +11,4 @@
 *.wav binary
 *.mp3 binary
 *.mp4 binary
+*.ps1 text eol=crlf
