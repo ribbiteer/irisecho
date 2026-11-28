@@ -80,7 +80,8 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "private-ipv4",
         re.compile(
-            r"\b(?:10(?:\.\d{1,3}){3}"
+            # Not right after "==": a pinned version such as nvidia-curand==10.4.0.35.
+            r"(?<!==)\b(?:10(?:\.\d{1,3}){3}"
             r"|192\.168(?:\.\d{1,3}){2}"
             r"|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})\b"
         ),

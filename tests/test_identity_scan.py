@@ -53,6 +53,7 @@ def test_generic_rules_catch(text, rule):
         "noreply" + "@anthropic.com",
         "http://127.0.0.1:8188",
         "version 10.1.2",
+        "nvidia-curand==10.4" + ".0.35 ; sys_platform == 'linux'",
         "icons/128x128@2x.png",
         "logo@3x.webp",
     ],
