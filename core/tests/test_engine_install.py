@@ -80,7 +80,8 @@ def test_engines_installed_with_pip_have_recorded_versions():
     from pathlib import Path
 
     engines = Path(uvenv.__file__).parent
-    pin = re.compile(r"^[a-z0-9][a-z0-9._-]*==[0-9][^\s+;]*$")
+    # One exact version, for every platform or (marked) for one of them.
+    pin = re.compile(r"^[a-z0-9][a-z0-9._-]*==[0-9][^\s+;]*( ; sys_platform == '[a-z0-9]+')?$")
     for name in PIP_ENGINES:
         lines = (engines / name / "constraints.txt").read_text(encoding="utf-8").splitlines()
         pins = [line for line in lines if line and not line.startswith("#")]
@@ -168,7 +169,8 @@ def test_every_recorded_versions_file_holds_exact_versions():
     from pathlib import Path
 
     engines = Path(uvenv.__file__).parent
-    pin = re.compile(r"^[a-z0-9][a-z0-9._-]*==[0-9][^\s+;]*$")
+    # One exact version, for every platform or (marked) for one of them.
+    pin = re.compile(r"^[a-z0-9][a-z0-9._-]*==[0-9][^\s+;]*( ; sys_platform == '[a-z0-9]+')?$")
     files = sorted(engines.glob("*/constraints.txt"))
     assert {f.parent.name for f in files} >= {*PIP_ENGINES, "acestep", "stableaudio"}
     for f in files:
@@ -188,18 +190,30 @@ def test_the_pip_call_beside_an_upstream_lock_is_fully_recorded():
 
     engines = Path(uvenv.__file__).parent
 
-    def pinned(name):
+    def pinned(name, platform):
+        """{package: version} the file records for one platform."""
+        found = {}
         lines = (engines / name / "constraints.txt").read_text(encoding="utf-8").splitlines()
-        return dict(line.split("==") for line in lines if "==" in line and line[0] != "#")
+        for line in lines:
+            if "==" not in line or line[0] == "#":
+                continue
+            requirement, _, marker = line.partition(";")
+            if marker and f"'{platform}'" not in marker:
+                continue
+            package, version = requirement.strip().split("==")
+            found[package] = version
+        return found
 
-    ace = pinned("acestep")
-    assert {"soundfile", "cffi", "numpy"} <= set(ace)
-    assert tuple(int(x) for x in ace["soundfile"].split(".")[:2]) >= (0, 13)
-    sa = pinned("stableaudio")
-    for spec in stableaudio.TORCH:  # the versions the engine asks for are the recorded ones
-        name, version = spec.split("==")
-        assert sa[name] == version
-    assert {"filelock", "sympy", "networkx", "jinja2", "fsspec", "typing-extensions"} <= set(sa)
+    for platform in ("win32", "linux"):
+        ace = pinned("acestep", platform)
+        assert {"soundfile", "cffi", "numpy"} <= set(ace)
+        assert tuple(int(x) for x in ace["soundfile"].split(".")[:2]) >= (0, 13)
+        sa = pinned("stableaudio", platform)
+        for spec in stableaudio.TORCH:  # the versions the engine asks for are the recorded ones
+            name, version = spec.split("==")
+            assert sa[name] == version, platform
+        wanted = {"filelock", "sympy", "networkx", "jinja2", "fsspec", "typing-extensions"}
+        assert wanted <= set(sa), platform
 
 
 def test_the_two_locked_engines_pass_their_recorded_versions(tmp_path, monkeypatch):

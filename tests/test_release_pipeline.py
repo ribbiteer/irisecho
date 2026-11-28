@@ -151,6 +151,34 @@ def test_the_exported_constraints_pin_every_runtime_dependency(tmp_path):
     assert str(tmp_path) not in text and "-e " not in text
 
 
+def test_a_freeze_replaces_only_its_own_platforms_versions():
+    freeze = load("freeze_engine")
+    windows_only = "# The x engine's packages\nnumpy==2.3.0\ntorch==2.9.0\n"  # older files
+    platforms, lines = freeze.merge(
+        windows_only, "linux", {"numpy": "2.3.0", "torch": "2.9.0", "triton": "3.5.0"}
+    )
+    assert platforms == ["linux", "win32"]
+    assert lines == ["numpy==2.3.0", "torch==2.9.0", "triton==3.5.0 ; sys_platform == 'linux'"]
+
+    text = "# Recorded on: linux, win32\n" + "\n".join(lines) + "\n"
+    platforms, lines = freeze.merge(text, "win32", {"numpy": "2.3.1", "torch": "2.9.0"})
+    assert platforms == ["linux", "win32"]
+    assert lines == [
+        "numpy==2.3.0 ; sys_platform == 'linux'",
+        "numpy==2.3.1 ; sys_platform == 'win32'",
+        "torch==2.9.0",
+        "triton==3.5.0 ; sys_platform == 'linux'",  # Linux's record is kept
+    ]
+    text = "# Recorded on: linux, win32\n" + "\n".join(lines) + "\n"
+    assert freeze.read_recorded(text) == {
+        "linux": {"numpy": "2.3.0", "torch": "2.9.0", "triton": "3.5.0"},
+        "win32": {"numpy": "2.3.1", "torch": "2.9.0"},
+    }
+    # Installing reads the file with uv, which applies each marker.
+    for line in lines:
+        assert re.fullmatch(r"[a-z0-9.-]+==[0-9.]+( ; sys_platform == '(linux|win32)')?", line)
+
+
 def test_the_shell_installs_with_the_bundled_constraints():
     """main.rs and build_desktop.py agree on the file, and the install names it."""
     shell = (ROOT / "desktop" / "src-tauri" / "src" / "main.rs").read_text(encoding="utf-8")
