@@ -9,6 +9,7 @@
   import Waveform from "./Waveform.svelte";
   import { api, uploadUrl } from "../lib/api";
   import { looksLikeAudio, readableAudio } from "../lib/audio";
+  import { shellCanRecord, shellTakesDrops } from "../lib/shell";
   import { fail } from "../lib/state.svelte";
 
   type Source = { id: string; name: string } | null;
@@ -22,13 +23,18 @@
   }: { value: Source; prompt?: string; hint?: string; seconds?: number; stereo?: boolean; record?: boolean } = $props();
 
   let uploading = $state(false);
+  // "Drop a song, or choose a file" becomes "Choose a song file" where drops never arrive.
+  const shown = $derived(shellTakesDrops() ? prompt : prompt.replace(/^Drop (.+), or choose a file$/, "Choose $1 file"));
   let dragging = $state(false);
 
   // Recording from the microphone. Browsers allow it only on a secure page: the app on
   // this computer is (127.0.0.1), a phone over plain HTTP on the network is not, so the
   // button is shown only where it can work.
   const canRecord =
-    typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
+    typeof navigator !== "undefined" &&
+    !!navigator.mediaDevices?.getUserMedia &&
+    typeof MediaRecorder !== "undefined" &&
+    shellCanRecord();
   let recorder: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   let recording = $state(false);
@@ -60,7 +66,11 @@
       const took = elapsed;
       release();
       recorder = null;
-      if (!chunks.length || took < 1) return;
+      if (took < 1) return;
+      if (!chunks.length) {
+        fail("The microphone gave no sound. Choose a recording from a file instead.");
+        return;
+      }
       const type = rec.mimeType || chunks[0].type || "audio/webm";
       const ext = type.includes("ogg") ? "ogg" : type.includes("mp4") ? "m4a" : "webm";
       upload(new File(chunks, `Recording (${Math.round(took)} s).${ext}`, { type }));
@@ -145,7 +155,7 @@
       }}
     />
     <FileAudio size={22} />
-    <strong>{uploading ? "Adding…" : prompt}</strong>
+    <strong>{uploading ? "Adding…" : shown}</strong>
     {#if hint}<small>{hint}</small>{/if}
   </label>
   {#if record && canRecord}
