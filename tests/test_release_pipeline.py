@@ -342,6 +342,10 @@ def test_ci_builds_and_checks_the_linux_package_on_debian():
         runs = [s.get("run", "") for s in job["steps"]]
         assert "uv run python scripts/build_desktop.py" in runs
         assert any(r.startswith("lintian --fail-on error,warning") for r in runs)
+        # The container's root does not own the checkout; git (which dates the
+        # package's changelog) refuses it unless it is marked safe first.
+        safe = 'git config --global --add safe.directory "$GITHUB_WORKSPACE"'
+        assert runs.index(safe) < runs.index("uv run python scripts/build_desktop.py")
     assert ci["jobs"]["linux"]["container"] == release["jobs"]["build-linux"]["container"]
     runs = [s.get("run", "") for s in ci["jobs"]["linux"]["steps"]]
     assert "cargo check --locked" in runs and "cargo test --locked" in runs

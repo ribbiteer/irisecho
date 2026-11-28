@@ -170,16 +170,20 @@ def gzip_to(data: bytes, dest: Path) -> None:
 
 def release_date() -> str:
     """The date of the commit being built (or SOURCE_DATE_EPOCH), in a changelog's format."""
-    stamp = (
-        os.environ.get("SOURCE_DATE_EPOCH")
-        or subprocess.run(
+    stamp = os.environ.get("SOURCE_DATE_EPOCH")
+    if not stamp:
+        git = subprocess.run(
             ["git", "log", "-1", "--format=%ct"],
             cwd=ROOT,
             capture_output=True,
             text=True,
-            check=True,
-        ).stdout.strip()
-    )
+            stdin=subprocess.DEVNULL,
+        )
+        if git.returncode != 0:
+            # In a container the checkout belongs to another user, and git refuses it
+            # until it is marked safe.directory (the Linux CI jobs do that).
+            sys.exit(f"git could not date the commit (or set SOURCE_DATE_EPOCH):\n{git.stderr}")
+        stamp = git.stdout.strip()
     when = datetime.fromtimestamp(int(stamp), UTC)
     return when.strftime("%a, %d %b %Y %H:%M:%S +0000")
 
