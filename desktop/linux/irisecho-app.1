@@ -1,0 +1,35 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later
+.TH IRISECHO-APP 1 "" "IrisEcho" "User Commands"
+.SH NAME
+irisecho-app \- the IrisEcho desktop app
+.SH SYNOPSIS
+.B irisecho-app
+.br
+.B irisecho-app \-\-runtime
+.SH DESCRIPTION
+.B irisecho-app
+opens the IrisEcho window. On its first launch it sets up IrisEcho's private
+Python environment, then starts IrisEcho on a free local port and shows it.
+Closing the window stops IrisEcho and every engine it started.
+.SH OPTIONS
+.TP
+.B \-\-runtime
+Set up the private Python environment if it is missing or out of date, print
+the path of its Python, and exit, without opening a window.
+.BR irisecho (1)
+runs this before every command.
+.SH ENVIRONMENT
+.TP
+.B IRISECHO_HOME
+Use this folder for IrisEcho's data instead of the default. An app started
+with it runs beside one started without it.
+.SH FILES
+.TP
+.I ~/.local/share/irisecho
+IrisEcho's data folder (under
+.B $XDG_DATA_HOME
+when that is set); logs are in its
+.I logs
+folder.
+.SH SEE ALSO
+.BR irisecho (1)

@@ -1,0 +1,8 @@
+# uv is shipped unchanged, as Astral builds it.
+irisecho: binary-has-unneeded-section .comment [usr/lib/IrisEcho/resources/uv]
+irisecho: hardening-no-fortify-functions [usr/lib/IrisEcho/resources/uv]
+# The app is Rust: no C library calls to fortify; .comment is the toolchain's note.
+irisecho: binary-has-unneeded-section .comment [usr/bin/irisecho-app]
+irisecho: hardening-no-fortify-functions [usr/bin/irisecho-app]
+# The pinned package versions the app installs the core with, read by the app; not documentation.
+irisecho: package-contains-documentation-outside-usr-share-doc [usr/lib/IrisEcho/resources/constraints.txt]

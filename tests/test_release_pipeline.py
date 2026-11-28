@@ -210,6 +210,24 @@ def test_the_linux_package_ships_a_command_line_beside_the_app():
     assert {"gstreamer1.0-libav", "gstreamer1.0-plugins-bad"} <= set(deb["depends"])
 
 
+def test_the_deb_changelog_and_man_pages_are_reproducible(tmp_path):
+    import gzip
+
+    text = build.debian_changelog("1.2.3", "Sat, 28 Nov 2026 15:38:16 +0000")
+    first, *_, last = text.splitlines()
+    assert first == "irisecho (1.2.3) unstable; urgency=medium"
+    assert re.fullmatch(
+        r" -- .+ <\S+@users\.noreply\.github\.com>  Sat, 28 Nov 2026 15:38:16 \+0000", last
+    )
+    assert "/releases/tag/v1.2.3" in text
+    a, b = tmp_path / "a.gz", tmp_path / "b.gz"
+    build.gzip_to(b"page", a)
+    build.gzip_to(b"page", b)
+    assert a.read_bytes() == b.read_bytes() and gzip.decompress(a.read_bytes()) == b"page"
+    for page in ("irisecho.1", "irisecho-app.1"):
+        assert (ROOT / "desktop" / "linux" / page).read_text(encoding="utf-8").startswith('.\\"')
+
+
 def test_the_deb_gets_its_name_maintainer_and_library_versions():
     tauri_control = (
         "Package: iris-echo\nVersion: 0.2.4\nArchitecture: amd64\nInstalled-Size: 56564\n"

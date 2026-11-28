@@ -2,6 +2,8 @@
   "$schema": "https://schema.tauri.app/config/2",
   "mainBinaryName": "irisecho-app",
   "bundle": {
+    "shortDescription": "make pictures, video, voices and music on your own GPU",
+    "longDescription": "IrisEcho makes images and image edits, video, speech, cloned voices, music, sound effects and 3D models with open models, on this computer's NVIDIA GPU. It sets up each engine in its own environment and downloads a model only when it is first used, into the user's data folder (~/.local/share/irisecho). The irisecho command line does what the app does, for scripts and coding agents.",
     "linux": {
       "deb": {
         "section": "graphics",
@@ -11,9 +13,11 @@
           "gstreamer1.0-pipewire | gstreamer1.0-pulseaudio"
         ],
         "recommends": ["libglib2.0-bin", "xdg-utils"],
+        "desktopTemplate": "../linux/irisecho.desktop",
         "files": {
           "/usr/bin/irisecho": "../linux/irisecho",
-          "/usr/share/doc/irisecho/copyright": "../linux/copyright"
+          "/usr/share/doc/irisecho/copyright": "../linux/copyright",
+          "/usr/share/lintian/overrides/irisecho": "../linux/lintian-overrides"
         }
       }
     }

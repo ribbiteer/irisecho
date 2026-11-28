@@ -18,13 +18,17 @@ desktop/src-tauri/target/release/bundle/ (or under $CARGO_TARGET_DIR).
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +119,10 @@ def debian_control(tauri_control: str, shlibs: str) -> str:
     tauri.linux.conf.json) is kept.
     """
     fields = read_control(tauri_control)
+    synopsis, _, long = fields.get("Description", "").partition("\n")
+    # Tauri writes the long description as one line; control lines stay under 80 columns.
+    wrapped = textwrap.wrap(" ".join(long.split()), width=78)
+    fields["Description"] = "\n".join([synopsis, *(f" {line}" for line in wrapped)])
     tauri = [d.strip() for d in fields.get("Depends", "").split(",") if d.strip()]
     depends = [d.strip() for d in shlibs.split(",") if d.strip()]
     depends += [d for d in tauri if d not in TAURI_DEPENDS and d not in depends]
@@ -150,8 +158,72 @@ def shlib_depends(binaries: list[Path]) -> str:
     sys.exit("dpkg-shlibdeps found no libraries")
 
 
+def gzip_to(data: bytes, dest: Path) -> None:
+    """Compressed the way Debian wants it: best, with no name or time inside (reproducible)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with (
+        dest.open("wb") as raw,
+        gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=raw, mtime=0) as z,
+    ):
+        z.write(data)
+
+
+def release_date() -> str:
+    """The date of the commit being built (or SOURCE_DATE_EPOCH), in a changelog's format."""
+    stamp = (
+        os.environ.get("SOURCE_DATE_EPOCH")
+        or subprocess.run(
+            ["git", "log", "-1", "--format=%ct"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    )
+    when = datetime.fromtimestamp(int(stamp), UTC)
+    return when.strftime("%a, %d %b %Y %H:%M:%S +0000")
+
+
+def debian_changelog(version: str, date: str) -> str:
+    """The package's changelog: one entry for this version, pointing at its release notes."""
+    return (
+        f"{DEB_PACKAGE} ({version}) unstable; urgency=medium\n\n"
+        f"  * IrisEcho {version}. Release notes:\n"
+        f"    {DEB_HOMEPAGE}/releases/tag/v{version}\n\n"
+        f" -- {DEB_MAINTAINER}  {date}\n"
+    )
+
+
+def add_docs(root: Path, version: str) -> None:
+    """Man pages and the changelog, which Tauri's bundler cannot add compressed."""
+    linux = ROOT / "desktop" / "linux"
+    for page in ("irisecho.1", "irisecho-app.1"):
+        gzip_to((linux / page).read_bytes(), root / "usr/share/man/man1" / f"{page}.gz")
+    changelog = debian_changelog(version, release_date()).encode("utf-8")
+    gzip_to(changelog, root / "usr/share/doc" / DEB_PACKAGE / "changelog.gz")
+
+
+def refresh_manifest(root: Path) -> None:
+    """md5sums and Installed-Size for the files as they are now (dpkg-deb keeps the old ones),
+    and the usual modes: 0755 for folders and programs, 0644 for the rest, whatever the umask."""
+    for p in root.rglob("*"):
+        if "DEBIAN" not in p.relative_to(root).parts:
+            p.chmod(0o755 if p.is_dir() or p.stat().st_mode & 0o111 else 0o644)
+    files = sorted(p for p in root.rglob("*") if p.is_file() and "DEBIAN" not in p.parts)
+    sums = "".join(
+        f"{hashlib.md5(p.read_bytes()).hexdigest()}  {p.relative_to(root).as_posix()}\n"
+        for p in files
+    )
+    (root / "DEBIAN" / "md5sums").write_text(sums, encoding="utf-8", newline="\n")
+    control = root / "DEBIAN" / "control"
+    kib = sum(-(-p.stat().st_size // 1024) for p in files)
+    text = re.sub(r"(?m)^Installed-Size: .*$", f"Installed-Size: {kib}", control.read_text("utf-8"))
+    control.write_text(text, encoding="utf-8", newline="\n")
+
+
 def repack_deb(bundle: Path) -> Path:
-    """Give Tauri's .deb its package name, maintainer, homepage and library versions."""
+    """Give Tauri's .deb its package name, maintainer, homepage, library versions,
+    man pages and changelog."""
     (deb,) = bundle.glob("deb/*.deb")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "root"
@@ -164,6 +236,8 @@ def repack_deb(bundle: Path) -> Path:
         text = debian_control(control.read_text(encoding="utf-8"), shlib_depends(binaries))
         control.write_text(text, encoding="utf-8", newline="\n")
         fields = read_control(text)
+        add_docs(root, fields["Version"])
+        refresh_manifest(root)
         out = deb.with_name(f"{DEB_PACKAGE}_{fields['Version']}_{fields['Architecture']}.deb")
         run(["dpkg-deb", "--root-owner-group", "--build", str(root), str(out)], ROOT)
     deb.unlink()

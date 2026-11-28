@@ -1,0 +1,58 @@
+.\" SPDX-License-Identifier: AGPL-3.0-or-later
+.TH IRISECHO 1 "" "IrisEcho" "User Commands"
+.SH NAME
+irisecho \- make pictures, video, voices, music, sound effects and 3D models on your own GPU
+.SH SYNOPSIS
+.B irisecho
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+.B irisecho
+is the command line of IrisEcho. It does what the desktop app does: set up
+models, speak lines, clone a voice, compose music, make sound effects, pictures
+and 3D models, and reach the rest (edits, upscaling, video) through the app's
+local API.
+.PP
+If the app is open, commands hand their work to it, so the results also appear
+in its library. If it is closed, they run the engines themselves.
+.PP
+The first command sets up IrisEcho's private Python environment, as the app
+does on its first launch (this needs the internet once and takes about a
+minute).
+.PP
+.B irisecho \-\-help
+lists the commands;
+.B irisecho
+.I command
+.B \-\-help
+describes one.
+.B irisecho agents
+prints the full guide for scripts and coding agents, with this installation's
+paths filled in.
+.SH EXAMPLES
+.nf
+irisecho setup kokoro
+irisecho say "Welcome back." \-\-voice bm_george \-\-out vo/
+irisecho image "a lighthouse at blue hour" \-\-aspect 16:9
+irisecho link ~/ComfyUI/models
+irisecho models
+.fi
+.SH ENVIRONMENT
+.TP
+.B IRISECHO_HOME
+Use this folder for IrisEcho's data instead of the default.
+.TP
+.B HF_TOKEN
+A Hugging Face token to send with downloads, ahead of one saved in the app.
+.SH FILES
+.TP
+.I ~/.local/share/irisecho
+Everything IrisEcho installs or makes: its Python, engines, models,
+creations, settings and logs (under
+.B $XDG_DATA_HOME
+when that is set). Removing the package leaves this folder; delete it to
+remove everything.
+.SH SEE ALSO
+.BR irisecho-app (1)
+.PP
+https://github.com/ribbiteer/irisecho
