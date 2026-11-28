@@ -1,0 +1,69 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: IrisEcho
+Upstream-Contact: https://github.com/ribbiteer/irisecho/issues
+Source: https://github.com/ribbiteer/irisecho
+Comment: The package carries the desktop app, the IrisEcho core (a Python
+ package with the web interface inside) and uv. Engines and model weights are
+ not part of it: IrisEcho downloads them into the user's data folder when a
+ model is first set up, each under its own license (THIRD_PARTY_NOTICES.md and
+ MODELS.md in the source).
+
+Files: *
+Copyright: 2026 The IrisEcho contributors
+License: AGPL-3.0-or-later
+
+Files: usr/lib/IrisEcho/resources/uv
+Copyright: Astral Software Inc.
+License: MIT or Apache-2.0
+
+Files: usr/bin/irisecho-app
+Copyright: 2026 The IrisEcho contributors
+ Tauri Programme within The Commons Conservancy and the authors of the Rust
+ crates built into the app (Tauri, wry, tao and their dependencies)
+License: AGPL-3.0-or-later
+Comment: The crates built in are under MIT, Apache-2.0 or similar permissive
+ licenses; desktop/src-tauri/Cargo.lock in the source lists each one.
+
+Files: usr/lib/IrisEcho/resources/irisecho_core-*.whl
+Copyright: 2026 The IrisEcho contributors
+License: AGPL-3.0-or-later
+Comment: The web interface inside it includes Svelte (MIT), Lucide icons
+ (ISC), three.js (MIT) and the fonts Bricolage Grotesque and JetBrains Mono
+ (OFL-1.1, license text next to each font in the package).
+
+License: AGPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by the
+ Free Software Foundation, either version 3 of the License, or (at your
+ option) any later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License
+ for more details.
+ .
+ On Debian systems, the complete text of the GNU Affero General Public
+ License version 3 can be found in "/usr/share/common-licenses/AGPL-3.0".
+
+License: Apache-2.0
+ On Debian systems, the complete text of the Apache License 2.0 can be found
+ in "/usr/share/common-licenses/Apache-2.0".
+
+License: MIT
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to
+ deal in the Software without restriction, including without limitation the
+ rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ sell copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+ .
+ The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ IN THE SOFTWARE.

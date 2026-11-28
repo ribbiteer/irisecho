@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The IrisEcho command line, installed as /usr/bin/irisecho by the Linux package.
+# irisecho-app --runtime sets up IrisEcho's private Python environment the way
+# the app does (once, or after an update) and prints its Python; the command
+# line then runs in it. With the app open, commands hand their work to it.
+set -e
+python=$(/usr/bin/irisecho-app --runtime)
+IRISECHO_CLI=/usr/bin/irisecho
+export IRISECHO_CLI
+exec "$python" -m irisecho_core "$@"

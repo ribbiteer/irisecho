@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "mainBinaryName": "irisecho-app",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "section": "graphics",
+        "depends": [
+          "gstreamer1.0-libav",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-pipewire | gstreamer1.0-pulseaudio"
+        ],
+        "recommends": ["libglib2.0-bin", "xdg-utils"],
+        "files": {
+          "/usr/bin/irisecho": "../linux/irisecho",
+          "/usr/share/doc/irisecho/copyright": "../linux/copyright"
+        }
+      }
+    }
+  }
+}

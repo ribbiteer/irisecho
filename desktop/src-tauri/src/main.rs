@@ -9,6 +9,10 @@
 //! then starts the core on a free local port and points its window at it.
 //! The core watches its stdin: when this shell exits for any reason, the pipe
 //! closes and the core (and every engine it started) shuts down.
+//!
+//! `--runtime` does only the first part, without a window, and prints the
+//! environment's Python: the `irisecho` command line on Linux runs it first, so
+//! the command line works where the app has never been opened.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -33,12 +37,16 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const PYTHON: &str = "3.12";
+const RUNTIME_ONLY: &str = "--runtime";
 
 #[derive(Clone, Serialize, Default)]
 struct BootStatus {
     stage: String, // "preparing" | "installing" | "starting" | "ready" | "error"
     message: String,
     lines: Vec<String>,
+    /// Also print what happens to stderr (`--runtime`, where there is no splash).
+    #[serde(skip)]
+    echo: bool,
 }
 
 #[derive(Default)]
@@ -209,6 +217,9 @@ mod tests {
 
 fn set_status(status: &Arc<Mutex<BootStatus>>, stage: &str, message: &str) {
     let mut s = status.lock().unwrap();
+    if s.echo && !message.is_empty() {
+        eprintln!("{message}");
+    }
     s.stage = stage.into();
     s.message = message.into();
 }
@@ -219,6 +230,9 @@ fn push_line(status: &Arc<Mutex<BootStatus>>, line: &str) {
         return;
     }
     let mut s = status.lock().unwrap();
+    if s.echo {
+        eprintln!("{line}");
+    }
     s.lines.push(line.to_string());
     let excess = s.lines.len().saturating_sub(200);
     if excess > 0 {
@@ -303,16 +317,21 @@ fn run_logged(cmd: &mut Command, status: &Arc<Mutex<BootStatus>>) -> Result<(), 
     }
 }
 
-/// Create (or refresh) the private environment the core runs in.
-fn ensure_runtime(app: &AppHandle, status: &Arc<Mutex<BootStatus>>) -> Result<PathBuf, String> {
-    let res = resources(app)?;
+/// Create (or refresh) the private environment the core runs in, from the
+/// installer's resources folder.
+fn ensure_runtime(res: &Path, status: &Arc<Mutex<BootStatus>>) -> Result<PathBuf, String> {
     let uv = res.join(if cfg!(windows) { "uv.exe" } else { "uv" });
-    let wheel = find_wheel(&res)?;
+    let wheel = find_wheel(res)?;
     let data = data_dir();
     let runtime = data.join("runtime");
     let venv = runtime.join(".venv");
     let python = venv_python(&venv);
     let stamp = runtime.join("installed.txt");
+    // The app and the command line can start at the same moment: one sets the
+    // environment up while the other waits, then finds it ready.
+    fs::create_dir_all(&runtime).map_err(|e| e.to_string())?;
+    let lock = fs::File::create(runtime.join("install.lock")).map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| format!("Could not lock {}: {e}", runtime.display()))?;
     // Name, size and time: a rebuilt package with the same version still counts as new.
     let meta = fs::metadata(&wheel).map_err(|e| e.to_string())?;
     let modified = meta
@@ -332,9 +351,8 @@ fn ensure_runtime(app: &AppHandle, status: &Arc<Mutex<BootStatus>>) -> Result<Pa
         return Ok(python);
     }
 
-    let constraints = find_constraints(&res)?;
+    let constraints = find_constraints(res)?;
     set_status(status, "installing", "Setting up IrisEcho for the first time. This takes a minute.");
-    fs::create_dir_all(&runtime).map_err(|e| e.to_string())?;
     run_logged(
         uv_command(&uv, &data).args(["venv", "--clear", "--python", PYTHON]).arg(&venv),
         status,
@@ -411,6 +429,17 @@ fn start_core(python: &Path, status: &Arc<Mutex<BootStatus>>) -> Result<(Child, 
         .stdout(Stdio::from(log.try_clone().map_err(|e| e.to_string())?))
         .stderr(Stdio::from(log));
     hide_window(&mut cmd);
+    // The Linux package puts the command line beside the app; the guide for
+    // scripts and agents names it instead of the environment's own launcher.
+    #[cfg(target_os = "linux")]
+    if let Some(cli) = std::env::current_exe()
+        .ok()
+        .filter(|exe| exe.parent() == Some(Path::new("/usr/bin")))
+        .map(|exe| exe.with_file_name("irisecho"))
+        .filter(|cli| cli.is_file())
+    {
+        cmd.env("IRISECHO_CLI", cli);
+    }
     let mut child = cmd.spawn().map_err(|e| format!("Could not start IrisEcho: {e}"))?;
 
     let deadline = Instant::now() + Duration::from_secs(90);
@@ -467,9 +496,15 @@ fn boot(app: AppHandle) {
         let status = shell.status.clone();
         {
             let mut s = status.lock().unwrap();
-            *s = BootStatus { stage: "preparing".into(), message: "Getting ready".into(), lines: vec![] };
+            *s = BootStatus {
+                stage: "preparing".into(),
+                message: "Getting ready".into(),
+                ..Default::default()
+            };
         }
-        let result = ensure_runtime(&app, &status).and_then(|py| start_core(&py, &status));
+        let result = resources(&app)
+            .and_then(|res| ensure_runtime(&res, &status))
+            .and_then(|py| start_core(&py, &status));
         match result {
             Ok((child, port)) => {
                 let pid = child.id();
@@ -541,7 +576,51 @@ fn open_logs(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// `irisecho-app --runtime`: set up the core's environment if it is missing or
+/// out of date, print its Python on stdout, and end. No window, so no display
+/// is needed: this runs before anything of Tauri or GTK starts.
+fn runtime_only(package: &tauri::PackageInfo) -> i32 {
+    let status = Arc::new(Mutex::new(BootStatus { echo: true, ..Default::default() }));
+    let result = tauri::utils::platform::resource_dir(package, &tauri::Env::default())
+        .map(|dir| dir.join("resources"))
+        .map_err(|e| format!("Could not find the app's resources: {e}"))
+        .and_then(|res| ensure_runtime(&res, &status));
+    match result {
+        Ok(python) => {
+            println!("{}", python.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
+/// WebKitGTK saves a download (an exported file) to the Downloads folder and
+/// shows nothing: say where it went.
+#[cfg(target_os = "linux")]
+fn say_where_it_went<R: tauri::Runtime>(
+    webview: tauri::Webview<R>,
+    event: tauri::webview::DownloadEvent<'_>,
+) -> bool {
+    use tauri::webview::DownloadEvent;
+    if let DownloadEvent::Finished { path, success, .. } = event {
+        let text = match (success, path) {
+            (true, Some(path)) => format!("Saved {}", path.display()),
+            (true, None) => "Saved to the Downloads folder.".to_string(),
+            (false, _) => "The download did not finish.".to_string(),
+        };
+        webview.app_handle().dialog().message(text).title("IrisEcho").show(|_| {});
+    }
+    true
+}
+
 fn main() {
+    let context = tauri::generate_context!();
+    if std::env::args().nth(1).as_deref() == Some(RUNTIME_ONLY) {
+        std::process::exit(runtime_only(context.package_info()));
+    }
     let mut builder = tauri::Builder::default();
     // A second launch brings the first one's window forward and ends. First
     // among the plugins, so nothing else of the second launch gets to run.
@@ -574,7 +653,15 @@ fn main() {
                 .inner_size(1440.0, 920.0)
                 .min_inner_size(1024.0, 680.0)
                 .background_color(tauri::window::Color(14, 11, 22, 255))
-                .build();
+                // Tauri's own handler takes every file dropped on the window and
+                // reports it handled, so the page's drop zones never got the file.
+                .disable_drag_drop_handler()
+                // A file dropped outside a drop zone must not replace the app in
+                // the window: there is no Back button to return from it.
+                .on_navigation(|url| url.scheme() != "file");
+            #[cfg(target_os = "linux")]
+            let window = window.on_download(say_where_it_went);
+            let window = window.build();
             match window {
                 Ok(win) => {
                     *app.state::<Shell>().splash.lock().unwrap() = win.url().ok();
@@ -595,7 +682,7 @@ fn main() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("IrisEcho could not start its window")
         .run(|app, event| {
             if let RunEvent::Exit = event {

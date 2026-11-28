@@ -189,6 +189,48 @@ def test_the_shell_installs_with_the_bundled_constraints():
     assert "install_args(&python, &wheel, &constraints)" in shell
 
 
+def test_the_linux_package_ships_a_command_line_beside_the_app():
+    """/usr/bin/irisecho runs irisecho-app --runtime, then the core in the environment it names."""
+    import json
+
+    tauri = ROOT / "desktop" / "src-tauri"
+    linux = json.loads((tauri / "tauri.linux.conf.json").read_text(encoding="utf-8"))
+    app = linux["mainBinaryName"]
+    deb = linux["bundle"]["linux"]["deb"]
+    for dest, source in deb["files"].items():
+        assert (tauri / source).is_file(), dest
+    wrapper = (tauri / deb["files"]["/usr/bin/irisecho"]).read_text(encoding="utf-8")
+    shell = (tauri / "src" / "main.rs").read_text(encoding="utf-8")
+    assert f"/usr/bin/{app} --runtime" in wrapper
+    assert 'const RUNTIME_ONLY: &str = "--runtime";' in shell
+    assert 'exec "$python" -m irisecho_core "$@"' in wrapper
+    assert app != "irisecho"  # the command line has that name
+    # The package lists the GStreamer plugins WebKitGTK only recommends (video
+    # playback, the microphone): Debian installs without recommends on request.
+    assert {"gstreamer1.0-libav", "gstreamer1.0-plugins-bad"} <= set(deb["depends"])
+
+
+def test_the_deb_gets_its_name_maintainer_and_library_versions():
+    tauri_control = (
+        "Package: iris-echo\nVersion: 0.2.4\nArchitecture: amd64\nInstalled-Size: 56564\n"
+        "Maintainer: The IrisEcho contributors\nSection: graphics\nPriority: optional\n"
+        "Depends: libwebkit2gtk-4.1-0, libgtk-3-0, gstreamer1.0-libav, "
+        "gstreamer1.0-pipewire | gstreamer1.0-pulseaudio\n"
+        "Recommends: xdg-utils\n"
+        "Description: Pictures and sound.\n Local generation.\n"
+    )
+    shlibs = "libc6 (>= 2.39), libgtk-3-0t64 (>= 3.21.5), libwebkit2gtk-4.1-0 (>= 2.41.90)"
+    fields = build.read_control(build.debian_control(tauri_control, shlibs))
+    assert fields["Package"] == "irisecho"
+    assert re.fullmatch(r".+ <[^@\s]+@users\.noreply\.github\.com>", fields["Maintainer"])
+    assert fields["Depends"] == (
+        "libc6 (>= 2.39), libgtk-3-0t64 (>= 3.21.5), libwebkit2gtk-4.1-0 (>= 2.41.90), "
+        "gstreamer1.0-libav, gstreamer1.0-pipewire | gstreamer1.0-pulseaudio"
+    )
+    assert fields["Recommends"] == "xdg-utils" and fields["Version"] == "0.2.4"
+    assert fields["Description"] == "Pictures and sound.\n Local generation."
+
+
 # --- workflows (P1-17, P2-42, P2-43) ------------------------------------------------
 
 
