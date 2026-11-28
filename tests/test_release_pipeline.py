@@ -300,16 +300,23 @@ def test_the_release_checks_builds_then_publishes_a_draft():
     jobs = release["jobs"]
     assert release[True] == {"push": {"tags": ["v*"]}}  # yaml reads the key `on` as True
     assert jobs["checks"]["uses"] == "./.github/workflows/ci.yml"
-    assert jobs["build"]["needs"] == "checks" and jobs["publish"]["needs"] == "build"
-    runs = [s.get("run", "") for s in jobs["build"]["steps"]]
-    tag_check = next(i for i, r in enumerate(runs) if "bump_version.py --check --tag" in r)
-    assert tag_check < next(i for i, r in enumerate(runs) if "build_desktop.py" in r)
+    assert jobs["build"]["needs"] == jobs["build-linux"]["needs"] == "checks"
+    assert jobs["publish"]["needs"] == ["build", "build-linux"]
+    for build in ("build", "build-linux"):
+        runs = [s.get("run", "") for s in jobs[build]["steps"]]
+        tag_check = next(i for i, r in enumerate(runs) if "bump_version.py --check --tag" in r)
+        assert tag_check < next(i for i, r in enumerate(runs) if "build_desktop.py" in r), build
+    # The .deb is checked before it is offered.
+    runs = [s.get("run", "") for s in jobs["build-linux"]["steps"]]
+    assert any(r.startswith("lintian --fail-on error,warning") for r in runs)
     publish = jobs["publish"]["steps"]
     assert any("sha256sum" in s.get("run", "") and "SHA256SUMS" in s["run"] for s in publish)
     release_step = publish[-1]
     assert "action-gh-release" in release_step["uses"]
     assert release_step["with"]["draft"] is True
-    assert "SHA256SUMS" in release_step["with"]["files"] and ".exe" in release_step["with"]["files"]
+    files = release_step["with"]["files"]
+    assert "SHA256SUMS" in files and ".exe" in files and ".deb" in files
+    assert any("*.exe *.deb" in s.get("run", "") for s in publish)  # both in SHA256SUMS
 
 
 def test_ci_runs_everywhere_and_covers_the_shell():
@@ -325,3 +332,16 @@ def test_ci_runs_everywhere_and_covers_the_shell():
     assert any("--commit-msg" in run and "--full-message" in run for run in scans)
     load_step = next(s for s in steps(ci) if s.get("name") == "Load private denylist")
     assert "--require-denylist" in load_step["run"]
+
+
+def test_ci_builds_and_checks_the_linux_package_on_debian():
+    ci, release = workflows()["ci.yml"], workflows()["release.yml"]
+    for job in (ci["jobs"]["linux"], release["jobs"]["build-linux"]):
+        # The image the package is built for, pinned like the actions.
+        assert re.fullmatch(r"debian:trixie-\d{8}@sha256:[0-9a-f]{64}", job["container"])
+        runs = [s.get("run", "") for s in job["steps"]]
+        assert "uv run python scripts/build_desktop.py" in runs
+        assert any(r.startswith("lintian --fail-on error,warning") for r in runs)
+    assert ci["jobs"]["linux"]["container"] == release["jobs"]["build-linux"]["container"]
+    runs = [s.get("run", "") for s in ci["jobs"]["linux"]["steps"]]
+    assert "cargo check --locked" in runs and "cargo test --locked" in runs

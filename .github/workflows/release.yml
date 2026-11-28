@@ -1,12 +1,13 @@
 name: release
 
-# Builds the Windows installer when a version tag is pushed and attaches it to
-# a draft release, so it can be checked before publishing. macOS joins the
-# matrix once it has been run on real hardware.
+# Builds the Windows installer and the Debian 13 package when a version tag is
+# pushed and attaches them to a draft release, so they can be checked before
+# publishing. macOS joins once it has been run on real hardware.
 #
-# Three jobs: the same checks as CI, on the tagged commit; the build, which runs
-# npm and cargo and can only read the repository; and a small job that makes the
-# draft release, the only one allowed to write. Actions are pinned to commits.
+# Four jobs: the same checks as CI, on the tagged commit; the two builds, which
+# run npm and cargo and can only read the repository; and a small job that makes
+# the draft release, the only one allowed to write. Actions are pinned to
+# commits, the Debian image to its digest.
 on:
   push:
     tags: ["v*"]
@@ -55,9 +56,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-linux:
+    name: build (Debian 13)
+    needs: checks
+    runs-on: ubuntu-latest
+    container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    permissions:
+      contents: read
+    steps:
+      - name: Build tools, WebKitGTK and lintian
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git xz-utils \
+            build-essential pkgconf libwebkit2gtk-4.1-dev dpkg-dev lintian
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-11-10
+        with:
+          toolchain: stable
+      - run: uv sync --locked
+      - name: The tag names the version in the tree
+        env:
+          TAG: ${{ github.ref_name }}
+        run: uv run python scripts/bump_version.py --check --tag "$TAG"
+      - run: uv run python scripts/build_desktop.py
+      - run: lintian --fail-on error,warning desktop/src-tauri/target/release/bundle/deb/irisecho_*.deb
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: installer-debian
+          path: desktop/src-tauri/target/release/bundle/deb/irisecho_*.deb
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: draft release
-    needs: build
+    needs: [build, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -70,11 +108,12 @@ jobs:
       - name: Write SHA256SUMS
         working-directory: dist
         run: |
-          sha256sum -- *.exe > SHA256SUMS
+          sha256sum -- *.exe *.deb > SHA256SUMS
           cat SHA256SUMS
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           draft: true
           files: |
             dist/*.exe
+            dist/*.deb
             dist/SHA256SUMS

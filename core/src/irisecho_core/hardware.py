@@ -21,7 +21,7 @@ import time
 from dataclasses import asdict, dataclass, field
 
 from irisecho_core import paths
-from irisecho_core.platform_support import support_tier
+from irisecho_core.platform_support import linux_release, support_tier
 
 # The newest CUDA build of torch needs at least this driver.
 CU130_MIN_DRIVER = 580.0
@@ -232,7 +232,7 @@ def _detect(wanted: str) -> Hardware:
         system=system,
         machine=machine,
         ram_mb=_ram_mb(),
-        tier=support_tier(system, machine),
+        tier=support_tier(system, machine, linux_release() if system == "Linux" else ("", "")),
         backend=backend,
         quant=quant,
         cuda_tag=cuda_tag,

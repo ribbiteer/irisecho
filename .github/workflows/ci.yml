@@ -141,3 +141,37 @@ jobs:
         working-directory: desktop/src-tauri
       - run: cargo test --locked
         working-directory: desktop/src-tauri
+
+  # The Linux app and its package, built on the release's target (Debian 13, in a
+  # pinned image) so dpkg-shlibdeps and lintian are Debian's own.
+  linux:
+    name: desktop shell and .deb (Debian 13)
+    runs-on: ubuntu-latest
+    container: debian:trixie-20261123@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+    steps:
+      - name: Build tools, WebKitGTK and lintian
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git xz-utils \
+            build-essential pkgconf libwebkit2gtk-4.1-dev dpkg-dev lintian
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master, 2026-11-10
+        with:
+          toolchain: stable
+      - name: Stand-in for the bundled resources
+        run: |
+          mkdir -p desktop/src-tauri/resources
+          echo "stand-in for a CI build" > desktop/src-tauri/resources/placeholder.txt
+      - run: cargo check --locked
+        working-directory: desktop/src-tauri
+      - run: cargo test --locked
+        working-directory: desktop/src-tauri
+      - run: uv sync --locked
+      - run: uv run python scripts/build_desktop.py
+      - run: lintian --fail-on error,warning desktop/src-tauri/target/release/bundle/deb/irisecho_*.deb

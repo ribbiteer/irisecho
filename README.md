@@ -5,7 +5,8 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-6B5BD6?style=flat-square"></a>
   <img alt="Windows 11: supported" src="https://img.shields.io/badge/Windows%2011-supported-2FB8A6?style=flat-square">
-  <img alt="macOS and Linux: coming soon" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-coming%20soon-F2A541?style=flat-square">
+  <img alt="Debian 13: supported" src="https://img.shields.io/badge/Debian%2013-supported-2FB8A6?style=flat-square">
+  <img alt="macOS: coming soon" src="https://img.shields.io/badge/macOS-coming%20soon-F2A541?style=flat-square">
   <img alt="Version 0.2" src="https://img.shields.io/badge/version-0.2-2A2140?style=flat-square">
 </p>
 
@@ -209,6 +210,24 @@ needs.
 The installer is not code-signed yet, so Windows SmartScreen may warn about an
 unrecognized app: choose **More info → Run anyway**.
 
+**Debian 13 with an NVIDIA RTX card:** install NVIDIA's driver first (`nvidia-smi`
+must work; driver 580 or newer gets the CUDA 13 builds, older ones CUDA 12.8).
+Download `irisecho_x.y.z_amd64.deb` from Releases, check it against
+`SHA256SUMS`, and install it with apt, which brings what it needs (WebKitGTK and
+the GStreamer plugins for video):
+
+```sh
+sudo apt install ./irisecho_x.y.z_amd64.deb
+```
+
+Start **IrisEcho** from the application menu. The package also puts the
+[command line](#from-the-command-line) on your `PATH` as `irisecho`; it works
+before the app has ever been opened (over SSH, say), setting up the same private
+environment on first use. Two things the window does not do on Linux, because
+WebKitGTK cannot yet: record from the microphone, and take files dragged onto
+it. Choose the file instead; or open the app's address in Firefox or Chrome,
+where recording works.
+
 **Already have models?** On the Models page, point IrisEcho at a folder you
 already use (a ComfyUI `models` folder, for example). It finds matching files,
 checks each against its recorded hash, and uses them in place without copying
@@ -216,9 +235,10 @@ or changing anything there. Models appear as their files are confirmed; one
 button then installs the engines they run on.
 
 **Where things are kept.** Everything IrisEcho installs or makes lives in one
-folder, `%LOCALAPPDATA%\IrisEcho` on Windows (Settings shows it, and lets you
-keep models and creations somewhere else). It brings its own Python and never
-touches one you already have. Uninstalling removes the app and leaves that
+folder, `%LOCALAPPDATA%\IrisEcho` on Windows and `~/.local/share/irisecho` on
+Linux (Settings shows it, and lets you keep models and creations somewhere else).
+It brings its own Python and never touches one you already have. Uninstalling
+(on Debian `sudo apt remove irisecho`, or `purge`) removes the app and leaves that
 folder alone, your creations and downloaded models included; delete the folder
 yourself if you want everything gone.
 
@@ -237,7 +257,10 @@ uv sync
 uv run irisecho                    # opens the app in a browser window
 ```
 
-Build the installer for your platform with `uv run python scripts/build_desktop.py`.
+Build the installer for your platform with `uv run python scripts/build_desktop.py`
+(on Linux, a `.deb`). On Debian 13 the desktop app also needs
+`sudo apt install --no-install-recommends build-essential pkgconf libwebkit2gtk-4.1-dev dpkg-dev`
+and a Rust toolchain newer than Debian's own (`rustup`); `lintian` checks the package.
 </details>
 
 ## From the command line
@@ -292,7 +315,8 @@ irisecho agents                                              # the full guide fo
 |---|---|---|
 | Windows 11 + NVIDIA RTX 20-series or newer | Supported | 8 GB VRAM minimum, 12 GB recommended; RTX 50 cards use their own builds, not yet tested |
 | macOS on Apple Silicon | Coming soon | In progress: voice, music and Z-Image first. Not tested yet |
-| Linux + NVIDIA | Coming soon | In progress: the core is written to run there, from source. Not tested yet |
+| Debian 13 + NVIDIA RTX 20-series or newer | Supported | `.deb` package, tested on Plasma (Wayland) with an RTX 4070 SUPER; the window cannot record or take dropped files (choose files instead) |
+| Other Linux + NVIDIA | Works, unsupported | From source, or the `.deb` on Debian-based systems; not tested |
 
 ## Models and licenses
 
@@ -314,7 +338,8 @@ license, commercial terms, size and source.
 - [x] Phone and LAN access
 - [x] 3D models for printing and 3D programs
 - [x] Advanced controls, LoRAs and presets
-- [ ] macOS and Linux
+- [x] Linux: a Debian 13 package
+- [ ] macOS
 - [ ] Signed releases
 
 ## Contributing
