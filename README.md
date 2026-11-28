@@ -7,7 +7,7 @@
   <img alt="Windows 11: supported" src="https://img.shields.io/badge/Windows%2011-supported-2FB8A6?style=flat-square">
   <img alt="Debian 13: supported" src="https://img.shields.io/badge/Debian%2013-supported-2FB8A6?style=flat-square">
   <img alt="macOS: coming soon" src="https://img.shields.io/badge/macOS-coming%20soon-F2A541?style=flat-square">
-  <img alt="Version 0.2" src="https://img.shields.io/badge/version-0.2-2A2140?style=flat-square">
+  <img alt="Version 0.3" src="https://img.shields.io/badge/version-0.3-2A2140?style=flat-square">
 </p>
 
 IrisEcho is one desktop app for making images, edits, video, voices, music,
