@@ -9,6 +9,7 @@ folder finds out how to drive the program without being told.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from string import Template
@@ -20,6 +21,9 @@ NAME = "AGENTS.md"
 
 def cli_command() -> str:
     """How to run the command line of this installation, ready to paste into a shell."""
+    packaged = os.environ.get("IRISECHO_CLI")  # the Linux package's /usr/bin/irisecho
+    if packaged:
+        return f'"{packaged}"' if " " in packaged else packaged
     launcher = Path(sys.executable).with_name(
         "irisecho.exe" if sys.platform == "win32" else "irisecho"
     )

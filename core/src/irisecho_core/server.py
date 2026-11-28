@@ -24,6 +24,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import uuid
@@ -212,6 +213,38 @@ def pair_page(message: str = "", code: str = "") -> HTMLResponse:
         headers={"Cache-Control": "no-store"},
         status_code=401 if message else 200,
     )
+
+
+FILE_MANAGER = [
+    "--session",
+    "--dest",
+    "org.freedesktop.FileManager1",
+    "--object-path",
+    "/org/freedesktop/FileManager1",
+    "--method",
+    "org.freedesktop.FileManager1.ShowItems",
+]
+
+
+def show_in_file_manager(path: Path) -> None:
+    """Open the file's folder with the file selected (Linux).
+
+    The file manager's D-Bus ShowItems call (Dolphin, Nautilus, Nemo and others
+    answer it); without gdbus or a file manager that answers, the folder alone.
+    """
+    gdbus = shutil.which("gdbus")
+    if gdbus:
+        # as_uri() percent-encodes quotes, so the GVariant text below stays well formed.
+        args = [gdbus, "call", *FILE_MANAGER, f"['{path.as_uri()}']", ""]
+        try:
+            shown = subprocess.run(
+                args, stdin=subprocess.DEVNULL, capture_output=True, timeout=10
+            ).returncode
+        except (OSError, subprocess.TimeoutExpired):
+            shown = 1
+        if shown == 0:
+            return
+    subprocess.Popen(["xdg-open", str(path.parent)], stdin=subprocess.DEVNULL)
 
 
 def create_app(app: App | None = None, token: str | None = None) -> FastAPI:
@@ -561,7 +594,7 @@ def create_app(app: App | None = None, token: str | None = None) -> FastAPI:
         elif sys.platform == "darwin":
             subprocess.Popen(["open", "-R", str(path)])
         else:
-            subprocess.Popen(["xdg-open", str(path.parent)])
+            show_in_file_manager(path)
 
     @api.post("/api/open/guide")
     def open_guide():
@@ -585,7 +618,7 @@ def create_app(app: App | None = None, token: str | None = None) -> FastAPI:
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(folder)])
         else:
-            subprocess.Popen(["xdg-open", str(folder)])
+            subprocess.Popen(["xdg-open", str(folder)], stdin=subprocess.DEVNULL)
         return {"ok": True}
 
     # --- uploads (reference images, voice samples) -------------------------

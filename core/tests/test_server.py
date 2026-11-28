@@ -67,6 +67,50 @@ def test_the_agent_guide_names_this_installation(client, tmp_path):
     assert client.get("/api/bootstrap").json()["guide"]["path"] == str(tmp_path / "AGENTS.md")
 
 
+def test_the_linux_package_command_line_is_the_one_the_guide_names(monkeypatch):
+    from irisecho_core import guide
+
+    monkeypatch.setenv("IRISECHO_CLI", "/usr/bin/irisecho")
+    assert guide.cli_command() == "/usr/bin/irisecho"
+    monkeypatch.delenv("IRISECHO_CLI")
+    assert guide.cli_command() != "/usr/bin/irisecho"
+
+
+def test_show_in_folder_on_linux_selects_the_file(monkeypatch, tmp_path):
+    """The file manager's ShowItems over D-Bus; the folder alone when that fails."""
+    import subprocess
+    from types import SimpleNamespace
+
+    from irisecho_core import server
+
+    ran, opened = [], []
+    answer = {"code": 0}
+    monkeypatch.setattr(server.shutil, "which", lambda name: "/usr/bin/gdbus")
+    monkeypatch.setattr(
+        server.subprocess,
+        "run",
+        lambda args, **kw: ran.append((args, kw)) or SimpleNamespace(returncode=answer["code"]),
+    )
+    monkeypatch.setattr(server.subprocess, "Popen", lambda args, **kw: opened.append((args, kw)))
+    picture = tmp_path / "it's a fox.png"
+
+    server.show_in_file_manager(picture)
+    ((args, kw),) = ran
+    assert args[:2] == ["/usr/bin/gdbus", "call"]
+    assert "org.freedesktop.FileManager1.ShowItems" in args
+    assert args[-2] == f"['{picture.as_uri()}']" and "'" not in picture.as_uri()
+    assert kw["stdin"] is subprocess.DEVNULL and not opened
+
+    answer["code"] = 1  # no file manager answered
+    server.show_in_file_manager(picture)
+    assert opened == [(["xdg-open", str(tmp_path)], {"stdin": subprocess.DEVNULL})]
+
+    opened.clear()
+    monkeypatch.setattr(server.shutil, "which", lambda name: None)  # no gdbus at all
+    server.show_in_file_manager(picture)
+    assert opened == [(["xdg-open", str(tmp_path)], {"stdin": subprocess.DEVNULL})]
+
+
 def test_every_command_the_guide_mentions_exists(client):
     import re
 
