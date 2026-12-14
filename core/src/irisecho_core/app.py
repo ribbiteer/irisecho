@@ -376,7 +376,9 @@ class App:
     # --- linked model folders ---------------------------------------------
 
     def set_linked_dirs(self, dirs: list[str]) -> None:
+        """Link these folders (read-only). ValueError if one overlaps the models folder."""
         clean = [str(Path(d)) for d in dirs if d and Path(d).is_dir()]
+        settings.check_models_and_links(self.settings.models_path, clean)
         settings.update(self.settings, {"linked_model_dirs": clean})
         self.store.linked_dirs = [Path(d) for d in clean]
         self.bus.publish("models", {})

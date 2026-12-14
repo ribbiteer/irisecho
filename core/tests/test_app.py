@@ -71,6 +71,18 @@ def test_folders_changed_during_a_scan_are_scanned_before_it_reports_done(app, t
     assert not app.store.needs_scan()
 
 
+def test_the_models_folder_cannot_also_be_linked(app):
+    """IrisEcho deletes files in its own models folder; a linked one must stay read-only."""
+    own = app.settings.models_path
+    inside = own / "comfy"
+    inside.mkdir()
+    for folder in (own, inside, own.parent):
+        with pytest.raises(ValueError, match="overlaps"):
+            app.set_linked_dirs([str(folder)])
+    assert app.settings.linked_model_dirs == []
+    assert not app.scanning
+
+
 def test_a_scan_that_breaks_still_reports_that_it_ended(app, tmp_path):
     folder = tmp_path / "models"
     folder.mkdir()

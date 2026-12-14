@@ -222,6 +222,24 @@ def test_settings_reject_unusable_folder(client, tmp_path):
     assert client.get("/api/settings").json()["models_dir"] == ""
 
 
+def test_models_folder_and_a_linked_folder_must_differ(client, tmp_path):
+    client.get("/")
+    h = {"X-IrisEcho": "1"}
+    shared = tmp_path / "comfy-models"
+    shared.mkdir()
+    r = client.post("/api/settings/linked-dirs", json={"dirs": [str(shared)]}, headers=h)
+    assert r.status_code == 200
+    # A linked folder can't become the models folder...
+    r = client.patch("/api/settings", json={"models_dir": str(shared)}, headers=h)
+    assert r.status_code == 400 and "overlaps" in r.text
+    assert client.get("/api/settings").json()["models_dir"] == ""
+    # ...and the models folder can't be linked.
+    own = client.get("/api/settings").json()["models_path"]
+    r = client.post("/api/settings/linked-dirs", json={"dirs": [str(shared), own]}, headers=h)
+    assert r.status_code == 400 and "overlaps" in r.text
+    assert client.get("/api/settings").json()["linked_model_dirs"] == [str(shared)]
+
+
 def test_saved_bad_folder_does_not_block_startup(tmp_path, monkeypatch):
     monkeypatch.setenv("IRISECHO_HOME", str(tmp_path / "home"))
     from irisecho_core import settings

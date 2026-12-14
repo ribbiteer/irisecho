@@ -76,6 +76,32 @@ def check_folder(value: str) -> None:
         raise ValueError(f"Cannot use {value} as a folder: {e.strerror or e}") from e
 
 
+def _same_tree(a: Path, b: Path) -> bool:
+    """Whether two folders are the same one, or one holds the other."""
+    try:
+        a, b = a.resolve(), b.resolve()
+    except OSError:
+        return False
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
+def check_models_and_links(models: Path, linked: list[str]) -> None:
+    """Raise ValueError, with a message for the person, if the models folder and a linked
+    folder overlap.
+
+    IrisEcho adds and removes files in its own models folder, while a linked folder is
+    read-only to it. As one folder it would count the linked files as its own (so a scan
+    finds nothing new to link) and could delete them when a model is removed.
+    """
+    for d in linked:
+        if _same_tree(models, Path(d)):
+            raise ValueError(
+                f"{d} overlaps IrisEcho's own models folder ({models}). IrisEcho adds and "
+                "removes files in its models folder but only reads a linked one, so they must "
+                "be separate: keep the models folder at its default and link the other."
+            )
+
+
 def settings_file() -> Path:
     return paths.data_dir() / "settings.json"
 

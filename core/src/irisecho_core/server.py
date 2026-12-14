@@ -717,6 +717,13 @@ def create_app(app: App | None = None, token: str | None = None) -> FastAPI:
                     settings.check_folder(changes[key])
                 except ValueError as e:
                     raise HTTPException(400, str(e)) from e
+        if changes.get("models_dir"):
+            try:
+                settings.check_models_and_links(
+                    Path(changes["models_dir"]), core.settings.linked_model_dirs
+                )
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
         if "gpu" in body and body["gpu"] != core.settings.gpu:
             try:
                 await core.set_gpu(str(body["gpu"] or ""))
@@ -737,7 +744,10 @@ def create_app(app: App | None = None, token: str | None = None) -> FastAPI:
         missing = [d for d in dirs if not Path(d).is_dir()]
         if missing:
             raise HTTPException(400, f"Folder not found: {missing[0]}")
-        core.set_linked_dirs(dirs)
+        try:
+            core.set_linked_dirs(dirs)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
         return core.settings.public()
 
     @api.post("/api/settings/rescan")
