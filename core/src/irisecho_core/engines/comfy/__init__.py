@@ -46,6 +46,10 @@ CUSTOM_NODES = {
     "ComfyUI-GGUF": ("city96/ComfyUI-GGUF", "6ea2651e7df66d7585f6ffee804b20e92fb38b8a"),
 }
 TORCH = "torch==2.11.0"
+# ComfyUI 0.38's requirements.txt pins comfy-kitchen==0.2.36, which lacks the mesh kernels
+# that PR 16805's solid remesh (patches/) calls, so 3D took a slow fallback. This replaces
+# that one pin; constraints.txt records the same version (a test keeps the two equal).
+KITCHEN_OVERRIDE = "comfy-kitchen==0.2.43"
 # The wheel's host is written "nunchux-ai" and the custom node's repo above "nunchaku-ai" (as
 # THIRD_PARTY_NOTICES.md lists both). Each wheel is pinned by hash, so a different owner could
 # not change what is installed; the owner should confirm the two are the same upstream.
@@ -345,7 +349,9 @@ def mark_areas(picture: Path, box, dest: Path) -> None:
 class ComfyEngine(Engine):
     id = "comfy"
     name = "ComfyUI"
-    install_version = 1
+    # 2: comfy-kitchen 0.2.43 (0.3.1). Its mesh kernels are what PR 16805's solid remesh
+    # calls; 0.2.36 lacked them, so 3D fell back to a slow path. A rebuild gets it everywhere.
+    install_version = 2
     python_version = "3.13"
 
     def __init__(self, hardware, app):
@@ -397,12 +403,16 @@ class ComfyEngine(Engine):
             wheel, sha = NUNCHAKU_WHEELS[(sys.platform, self.hw.cuda_tag)]
             packages += [f"nunchaku @ {NUNCHAKU}{wheel.replace('+', '%2B')}#sha256={sha}"]
             packages += NUNCHAKU_NODE_DEPS
+        overrides = self.home / "overrides.txt"
+        overrides.write_text(KITCHEN_OVERRIDE + "\n", encoding="utf-8")
         log("Installing PyTorch, ComfyUI and nunchaku (several GB, one time)")
         await uvenv.pip_install(
             self.venv,
             packages,
             log,
             *uvenv.torch_backend_args(self.hw.backend, self.hw.cuda_tag),
+            "--override",
+            str(overrides),
             constraints=self.constraints,
         )
         self.mark_installed()

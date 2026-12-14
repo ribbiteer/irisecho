@@ -18,7 +18,7 @@ click==8.5.0
 colorama==0.4.6 ; sys_platform == 'win32'
 comfy-aimdo==0.5.5
 comfy-angle==0.1.1
-comfy-kitchen==0.2.36
+comfy-kitchen==0.2.43
 comfyui-embedded-docs==0.5.12
 comfyui-frontend-package==1.53.6
 comfyui-workflow-templates==0.11.70
@@ -75,8 +75,8 @@ nvidia-nvtx==13.0.85 ; sys_platform == 'linux'
 packaging==26.3
 peft==0.21.1
 pillow==12.3.0
-pip==26.3 ; sys_platform == 'linux'
-pip==26.2.1 ; sys_platform == 'win32'
+pip==26.3.1 ; sys_platform == 'linux'
+pip==26.3 ; sys_platform == 'win32'
 propcache==0.5.4
 protobuf==7.36.2
 psutil==7.2.2

@@ -164,6 +164,19 @@ def test_no_engine_install_can_resolve_a_package_freely():
     assert pip_calls >= 7 and uv_lists >= 2  # the scan really found the call sites
 
 
+def test_the_comfy_kitchen_override_matches_the_recorded_version():
+    """ComfyUI's own requirements pin an older comfy-kitchen; the override must be the
+    version constraints.txt records on every platform, or the install cannot resolve."""
+    from pathlib import Path
+
+    from irisecho_core.engines import comfy
+
+    name, version = comfy.KITCHEN_OVERRIDE.split("==")
+    text = (Path(comfy.__file__).parent / "constraints.txt").read_text(encoding="utf-8")
+    recorded = [line for line in text.splitlines() if line.startswith(f"{name}==")]
+    assert recorded == [f"{name}=={version}"]
+
+
 def test_every_recorded_versions_file_holds_exact_versions():
     import re
     from pathlib import Path
