@@ -69,6 +69,12 @@ def free_port(preferred: int, strict: bool = False) -> int:
     Whoever named a port will look for the server there and nowhere else."""
     for port in (preferred,) if strict else (preferred, 0):
         with socket.socket() as s:
+            if os.name != "nt":
+                # A port the last run left in TIME_WAIT is free: the server (uvicorn) and the
+                # desktop shell both bind with SO_REUSEADDR, so this check must too, or a quick
+                # reopen is refused. It still fails while something listens there. On Windows
+                # the option would let two programs share a port, and TIME_WAIT never blocks.
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 s.bind(("127.0.0.1", port))
                 return s.getsockname()[1]
@@ -397,7 +403,10 @@ class Local:
         return list(self.app.settings.linked_model_dirs)
 
     async def link(self, dirs: list[str]) -> None:
-        self.app.set_linked_dirs(dirs)
+        try:
+            self.app.set_linked_dirs(dirs)
+        except ValueError as e:
+            raise UsageError(str(e)) from None
         await self.app.scan_task
 
 

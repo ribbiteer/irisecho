@@ -493,3 +493,23 @@ def test_a_port_that_was_asked_for_and_is_taken_is_an_error(cli, home, capsys):
         assert cli.free_port(port) != port
         with pytest.raises(cli.CliError):
             cli.free_port(port, strict=True)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows never blocks a port in TIME_WAIT")
+def test_a_port_left_in_time_wait_is_free_again(cli):
+    """Reopening the app right after closing it: the old server's port is in TIME_WAIT.
+
+    The desktop shell sees it as free (SO_REUSEADDR) and names it, so the core must agree."""
+    server = socket.socket()
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    port = server.getsockname()[1]
+    client = socket.create_connection(("127.0.0.1", port))
+    accepted, _ = server.accept()
+    # The server side closes first, so the TIME_WAIT is on the server's port.
+    accepted.close()
+    server.close()
+    time.sleep(0.1)
+    client.close()
+    assert cli.free_port(port, strict=True) == port
